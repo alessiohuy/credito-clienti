@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Il mio credito</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #fff;
+      min-height: 100vh;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .badge {
+      display: inline-block;
+      background: #2d2006;
+      color: #f59e0b;
+      border: 1px solid #f59e0b;
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: 0.85em;
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 1.8em; font-weight: bold; text-align: center; margin-bottom: 8px; }
+    p.sottotitolo { color: #94a3b8; text-align: center; margin-bottom: 24px; font-size: 0.95em; }
+    .card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 400px;
+    }
+    .card-title {
+      font-weight: bold;
+      font-size: 1.1em;
+      margin-bottom: 16px;
+      color: #f59e0b;
+      text-align: center;
+    }
+    input[type="text"] {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 14px;
+      color: #fff;
+      font-size: 1.3em;
+      margin-bottom: 12px;
+      outline: none;
+      text-align: center;
+      letter-spacing: 6px;
+    }
+    input::placeholder { color: #64748b; letter-spacing: 2px; font-size: 0.85em; }
+    input:focus { border-color: #f59e0b; }
+    button {
+      width: 100%;
+      border: none;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 1em;
+      cursor: pointer;
+      font-weight: bold;
+      background: #f59e0b;
+      color: #000;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.85; }
+
+    /* RISULTATO */
+    #risultato { margin-top: 20px; width: 100%; max-width: 400px; }
+    .risultato-card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 24px;
+      text-align: center;
+    }
+    .risultato-nome { font-size: 1.3em; font-weight: bold; margin-bottom: 4px; }
+    .risultato-codice { color: #94a3b8; font-size: 0.9em; margin-bottom: 20px; }
+    .credito-box {
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .credito-label { color: #94a3b8; font-size: 0.85em; margin-bottom: 6px; }
+    .credito-valore { font-size: 3em; font-weight: bold; color: #f59e0b; }
+    .credito-positivo { color: #22c55e; }
+    .credito-zero { color: #94a3b8; }
+    .msg-err {
+      background: #450a0a;
+      color: #fca5a5;
+      padding: 14px;
+      border-radius: 10px;
+      text-align: center;
+      font-size: 0.95em;
+    }
+    .btn-riprova {
+      margin-top: 12px;
+      background: #334155;
+      color: #fff;
+    }
+    .loading { color: #94a3b8; text-align: center; padding: 20px 0; }
+  </style>
+</head>
+<body>
+
+  <div style="text-align:center; margin-bottom: 24px;">
+    <div class="badge">🍎 Il tuo business a scuola</div>
+    <h1>Controlla il tuo credito</h1>
+    <p class="sottotitolo">Inserisci il tuo codice per vedere il saldo</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🔢 Il tuo codice</div>
+    <input type="text" id="codice-input" placeholder="Es. 1234" maxlength="4" />
+    <button onclick="cercaCredito()">🔍 Controlla credito</button>
+  </div>
+
+  <div id="risultato"></div>
+
+  <script>
+    const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQYL5EZqvxcol3whrn5wvCs-YVmravBrYM4xoXPkz2uTfZ_eKzQ5Y2UjrSaWc9DtfJwkD0Zb31gbWob/pub?output=csv";
+
+    let clienti = [];
+    let caricato = false;
+
+    async function caricaFoglio() {
+      if (caricato) return;
+      try {
+        const res = await fetch(SHEET_URL + '&t=' + Date.now());
+        const testo = await res.text();
+        const righe = testo.trim().split('\n').slice(1);
+        clienti = righe.filter(r => r.trim() !== '').map(r => {
+          const col = r.split(',');
+          return {
+            nome: (col[0] || '').trim().replace(/"/g, ''),
+            codice: (col[1] || '').trim().replace(/"/g, ''),
+            credito: parseFloat((col[2] || '0').trim().replace(/"/g, '')) || 0
+          };
+        });
+        caricato = true;
+      } catch(e) {
+        caricato = false;
+      }
+    }
+
+    async function cercaCredito() {
+      const codice = document.getElementById('codice-input').value.trim();
+      const risultato = document.getElementById('risultato');
+
+      if (!codice) {
+        risultato.innerHTML = '<div class="msg-err">⚠️ Inserisci il tuo codice!</div>';
+        return;
+      }
+
+      risultato.innerHTML = '<p class="loading">⏳ Ricerca in corso...</p>';
+
+      await caricaFoglio();
+
+      const cliente = clienti.find(c => c.codice === codice);
+
+      if (cliente) {
+        const colorCredito = cliente.credito > 0 ? 'credito-positivo' : 'credito-zero';
+        risultato.innerHTML = `
+          <div class="risultato-card">
+            <div class="risultato-nome">👋 Ciao, ${cliente.nome}!</div>
+            <div class="risultato-codice">Codice: ${cliente.codice}</div>
+            <div class="credito-box">
+              <div class="credito-label">Il tuo credito disponibile</div>
+              <div class="credito-valore ${colorCredito}">€${cliente.credito.toFixed(2)}</div>
+            </div>
+            <button class="btn-riprova" onclick="riprova()">🔄 Controlla un altro codice</button>
+          </div>`;
+      } else {
+        risultato.innerHTML = `
+          <div class="msg-err">❌ Nessun cliente trovato con codice <strong>${codice}</strong>.<br>Controlla il codice e riprova.</div>
+          <button class="btn-riprova" style="margin-top:12px" onclick="riprova()">🔄 Riprova</button>`;
+      }
+    }
+
+    function riprova() {
+      document.getElementById('codice-input').value = '';
+      document.getElementById('risultato').innerHTML = '';
+      caricato = false;
+      document.getElementById('codice-input').focus();
+    }
+
+    document.getElementById('codice-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') cercaCredito();
+    });
+  </script>
+</body>
+</html>
